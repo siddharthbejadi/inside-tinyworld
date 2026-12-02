@@ -1,0 +1,57 @@
+{
+ "hip_roll": {
+  "d_ticks": 2,
+  "tau_s": 0.005,
+  "vmax_rad_s": 1.2386,
+  "deadband_deg": 0.25,
+  "d_lo": 1,
+  "d_hi": 3,
+  "vmax_fit": 0.7671,
+  "vmax_lo": 0.6137,
+  "vmax_hi": 2.5
+ },
+ "hip_pitch": {
+  "d_ticks": 3,
+  "tau_s": 0.07945,
+  "vmax_rad_s": 1.5486,
+  "deadband_deg": 1.0,
+  "d_lo": 2,
+  "d_hi": 5,
+  "vmax_fit": 1.1991,
+  "vmax_lo": 0.9593,
+  "vmax_hi": 2.5
+ },
+ "knee": {
+  "d_ticks": 4,
+  "tau_s": 0.05017,
+  "vmax_rad_s": 1.6476,
+  "deadband_deg": 0.25,
+  "d_lo": 4,
+  "d_hi": 9,
+  "vmax_fit": 1.3572,
+  "vmax_lo": 1.0858,
+  "vmax_hi": 2.5
+ },
+ "ankle_pitch": {
+  "d_ticks": 2,
+  "tau_s": 0.02154,
+  "vmax_rad_s": 1.0,
+  "deadband_deg": 0.0,
+  "d_lo": 1,
+  "d_hi": 3,
+  "vmax_fit": 0.5,
+  "vmax_lo": 0.4,
+  "vmax_hi": 2.5
+ },
+ "ankle_roll": {
+  "d_ticks": 4,
+  "tau_s": 0.00957,
+  "vmax_rad_s": 1.1534,
+  "deadband_deg": 0.25,
+  "d_lo": 3,
+  "d_hi": 5,
+  "vmax_fit": 0.6651,
+  "vmax_lo": 0.5321,
+  "vmax_hi": 2.5
+ }
+}

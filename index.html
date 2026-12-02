@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside TinyWorld</title>
+<meta name="description" content="A robot brain small enough to run on the robot's own chip. Play with the robot in live physics and watch its world model think, step by step.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Inside TinyWorld">
+<meta property="og:description" content="A robot brain small enough to run on the robot's own chip. Play with the robot in live physics and watch its world model think, step by step.">
+<meta name="theme-color" content="#0d0d0f">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday explainer of one real project: the robot, the world model on its chip, how it was made, what is true
+   IDEA a lab bench: the robot in live physics on the left of the bench, its brain opened up beside it, every wire traced
+   PICTURE the live robot (MuJoCo physics, real CAD parts, real int8 weights) with the model's flow beside it, linked both ways
+   COLOUR white / night #0e0e0e, ink, one colour per role: encoder aqua, memory blue, latent yellow, actor violet, fall red, imagination magenta
+   TYPE Archivo 800 at width 112 for titles, Archivo for text
+   LAYOUT laptop: story column left, robot on top right, model flow under it; phone: robot, controls, flow (scrolls sideways), story */
+:root{color-scheme:light;--bg:#fff;--ink:#0d0d0f;--sub:#5d6068;--rule:#dcdde1;--panel:#f3f4f6;--canvas:#f7f7f8;
+ --sens:#3b3f46;--enc:#00b894;--mem:#257de0;--lat:#f2a600;--act:#6a4ce2;--fall:#ec4647;--imag:#ee7fac;--neg:#1d1f24}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e0e0e;--ink:#eeeff1;--sub:#a3a6ad;--rule:#2a2c31;--panel:#17181b;--canvas:#121315;
+ --sens:#c9ced6;--enc:#00a888;--mem:#338ced;--lat:#d28e05;--act:#9887ef;--fall:#eb6263;--imag:#e24d8b;--neg:#f0f1f3}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e0e0e;--ink:#eeeff1;--sub:#a3a6ad;--rule:#2a2c31;--panel:#17181b;--canvas:#121315;
+ --sens:#c9ced6;--enc:#00a888;--mem:#338ced;--lat:#d28e05;--act:#9887ef;--fall:#eb6263;--imag:#e24d8b;--neg:#f0f1f3}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:112%;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(22px,2.4vw,30px)}h2{font-size:24px;margin:2px 0 10px}h3{font-size:15px}
+p{margin:0 0 10px}a{color:inherit}button,select,input{font:inherit}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%}
+header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;justify-content:space-between;padding:10px max(1.6vw,16px);border-bottom:3px solid var(--ink)}
+header p{margin:0;color:var(--sub);font-size:15px;max-width:70ch}
+main{display:grid;grid-template-columns:minmax(300px,32%) minmax(0,1fr);min-height:0}
+/* story */
+.story{border-right:1px solid var(--rule);overflow-y:auto;padding:14px max(1.4vw,16px) 28px;display:flex;flex-direction:column;gap:14px}
+.steps{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:3px solid var(--rule)}
+.steps button{position:relative;border:0;background:none;color:var(--sub);min-height:50px;padding:6px 2px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:13px;line-height:1.1;text-align:center}
+.steps button::before{content:"";position:absolute;left:0;right:0;top:-3px;height:3px;background:transparent}
+.steps button b{font-size:17px;font-stretch:112%;font-weight:800}
+.steps button.done{color:var(--ink)}.steps button.done::before{background:var(--sub)}
+.steps button[aria-current=true]{color:var(--ink)}.steps button[aria-current=true]::before{background:var(--ink)}
+.steps button:hover{color:var(--ink)}
+.kicker{margin:0 0 4px;font-size:13px;color:var(--sub)}
+.chap{display:none}.chap.on{display:block}
+.chap p{max-width:62ch}
+.ref{font-weight:700;border-bottom:2px solid currentColor;cursor:help;padding:0 1px;border-radius:2px}
+.ref.lit{background:color-mix(in srgb,currentColor 18%,transparent)}
+.r-sens{color:var(--sens)}.r-enc{color:var(--enc)}.r-mem{color:var(--mem)}.r-lat{color:var(--lat)}.r-act{color:var(--act)}.r-fall{color:var(--fall)}.r-imag{color:var(--imag)}
+.try{margin:10px 0;padding:10px 12px;background:var(--panel);border-left:4px solid var(--ink)}
+.try-h{display:block;font-weight:800;font-size:13px;margin-bottom:6px}
+.try-b{display:flex;flex-wrap:wrap;gap:8px}
+.try .watch{margin:8px 0 0;font-size:14px;color:var(--sub);max-width:60ch}
+.try button[aria-pressed=true]{background:var(--act);border-color:var(--act);color:#fff}
+.chap h3{font-size:18px;margin:14px 0 6px}
+.parts{margin:0 0 10px;padding-left:1.3em;max-width:62ch}.parts li{margin:0 0 6px}
+.honest{border-top:1px solid var(--rule);padding-top:8px}
+details.eng{border-top:1px solid var(--rule);margin-top:10px;padding-top:6px}
+details.eng summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center;color:var(--sub)}
+details.eng summary:hover{color:var(--ink)}details.eng p{font-size:14px;color:var(--sub);max-width:62ch}
+.watching{animation:watch 1.1s ease-in-out 3}
+@keyframes watch{50%{box-shadow:0 0 0 4px var(--ink)}}
+.try button,.ctl button{border:1px solid var(--ink);background:var(--bg);color:var(--ink);min-height:44px;padding:0 14px;cursor:pointer}
+.try button:hover,.ctl button:hover{background:var(--ink);color:var(--bg)}
+button:focus-visible,select:focus-visible,input:focus-visible,.ref:focus-visible{outline:3px solid var(--mem);outline-offset:2px}
+.nav{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--rule);padding-top:10px}
+.nav button{border:1px solid var(--rule);background:var(--panel);color:var(--ink);min-height:44px;padding:0 14px;cursor:pointer}
+.src{color:var(--sub);font-size:13px}
+.photo{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:start;margin:8px 0}
+.photo img{width:110px;height:auto;display:block;border:1px solid var(--rule)}
+.timing{margin:10px 0}.timing .bar{display:flex;height:22px;border:1px solid var(--ink)}
+.timing .bar span{display:block;height:100%}.timing .lab{display:flex;justify-content:space-between;font-size:13px;color:var(--sub)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:8px;margin:8px 0}
+.facts div{font-size:13px;color:var(--sub)}.facts b{display:block;font-size:22px;color:var(--ink);font-stretch:112%;line-height:1.1}
+/* stage */
+.stage{display:grid;grid-template-rows:minmax(300px,52%) minmax(0,1fr);min-height:0}
+.play{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;border-bottom:1px solid var(--rule);min-height:0}
+.view{position:relative;overflow:hidden;background:var(--canvas)}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:min(330px,60%)}
+.badge{background:color-mix(in srgb,var(--bg) 88%,transparent);border-left:4px solid var(--act);padding:5px 9px;font-size:14px;line-height:1.3}
+.badge b{font-weight:800}
+.meters{display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;align-items:center;background:color-mix(in srgb,var(--bg) 88%,transparent);padding:6px 9px;font-size:13px}
+.meter{height:9px;background:var(--panel);position:relative}.meter i{position:absolute;left:0;top:0;bottom:0}
+.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.ropelab{position:absolute;pointer-events:none;font-size:13px;font-weight:700;background:var(--bg);padding:1px 5px;border:1px solid var(--rule);display:none;font-variant-numeric:tabular-nums}
+.feet-t{position:absolute;right:10px;top:10px;z-index:3;border:1px solid var(--rule);background:color-mix(in srgb,var(--bg) 90%,transparent);color:var(--ink);min-height:36px;padding:0 10px;font-size:13px;font-weight:800;cursor:pointer}
+.feet-t::after{content:" −";font-weight:400}.feet-t[aria-expanded=false]::after{content:" +"}
+.feet.off{display:none}.feet{max-height:calc(100% - 60px);overflow-y:auto}
+.feet{position:absolute;right:10px;top:50px;width:210px;background:color-mix(in srgb,var(--bg) 90%,transparent);padding:5px 8px;font-size:12px;pointer-events:none;display:flex;flex-direction:column;gap:3px}
+.feet .ft-t{font-weight:800;font-size:12.5px}.feet .ft-s{color:var(--sub);font-size:11px}
+.wbar{display:flex;height:11px;background:var(--panel)}.wbar i{display:block;height:100%}
+.feet svg{width:100%;height:56px;display:block}
+.loads{display:grid;grid-template-columns:auto 1fr 1fr;gap:2px 6px;align-items:center}.loads .h{color:var(--sub);font-size:11px}
+.lbar{height:8px;background:var(--panel);position:relative}.lbar i{position:absolute;left:0;top:0;bottom:0;background:var(--act)}.lbar b{position:absolute;left:60%;top:-2px;bottom:-2px;width:2px;background:var(--fall)}
+.evcap{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;z-index:2;width:min(620px,calc(100% - 20px));background:var(--ink);color:var(--bg);font-size:14px;line-height:1.35;padding:8px 12px;display:none}
+.evcap.on{display:block}.evcap.pend{opacity:.8}.evcap.fell{background:var(--fall);color:#fff;font-weight:700}
+.view.feet-open .evcap{left:10px;transform:none;width:auto;right:240px}
+.evbar{position:sticky;top:0;left:0;z-index:4;background:var(--bg);border-bottom:1px solid var(--rule)}.evbar.off{display:none}
+.events{margin:0;padding:5px 14px;list-style:none;font-size:13px;color:var(--sub);display:flex;flex-direction:column;gap:1px;max-height:6.4em;overflow:hidden}
+.events li{display:flex;gap:6px;align-items:baseline;min-width:0}.events li:not(:first-child) span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.events .evt{border:1px solid var(--rule);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-variant-numeric:tabular-nums;padding:0 6px;min-height:24px;cursor:pointer;flex:none}
+.events .evt:hover{border-color:var(--ink)}
+.insp{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:6px 14px;background:var(--ink);color:var(--bg);font-size:13px}
+.insp[hidden]{display:none}.insp input{flex:1;min-width:140px;accent-color:var(--imag)}.insp button{border:1px solid var(--bg);background:var(--ink);color:var(--bg);min-height:32px;padding:0 10px;cursor:pointer;font:inherit}
+.events li:first-child{color:var(--ink)}.events b{font-variant-numeric:tabular-nums;font-weight:700;margin-right:6px}
+.srow.chg{background:color-mix(in srgb,var(--ink) 13%,transparent);font-weight:700}
+.box.chg{box-shadow:0 0 0 3px var(--ink)}
+.ctl select{font-size:14px;min-height:40px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);padding:0 6px}
+.hint{position:absolute;left:10px;bottom:10px;font-size:13px;color:var(--sub);background:color-mix(in srgb,var(--bg) 85%,transparent);padding:3px 7px;max-width:44%;text-align:left}
+.ctl{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px max(1.2vw,12px);background:var(--bg)}
+.ctl .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ctl .grp>span{font-size:13px;color:var(--sub);margin-right:2px}
+.ctl button{min-height:40px;padding:0 11px;font-size:14px}
+.ctl button[aria-pressed=true]{background:var(--act);border-color:var(--act);color:#fff}
+.ctl label{font-size:13px;display:flex;gap:6px;align-items:center}
+.ctl input[type=range]{width:110px;accent-color:var(--fall)}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--sub);background:var(--canvas);font-size:15px;text-align:center;padding:20px}
+/* flow + panels */
+.lower{position:relative;min-height:0;overflow:auto}
+.panel{display:none;position:relative;min-height:100%}.panel.on{display:block}
+.flow{position:relative;min-width:900px;padding:62px 14px 18px}
+.flow svg.rib{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.cols{position:relative;display:grid;grid-template-columns:1.1fr .8fr .95fr .95fr .75fr 1.6fr;gap:26px;align-items:start}
+.cmode{position:absolute;left:14px;top:2px;z-index:2;display:flex;gap:4px;align-items:center;font-size:12px;color:var(--sub)}
+.cmode button{border:1px solid var(--rule);background:var(--bg);color:var(--ink);min-height:30px;padding:0 9px;font-size:12px;cursor:pointer}
+.cmode button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sem{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:6px 0 6px}
+.sem figure{margin:0;text-align:center;cursor:help}.sem svg{display:block;width:100%;max-width:58px;margin:0 auto;overflow:visible}
+.sem figcaption{font-size:12px;color:var(--sub);line-height:1.15}.sem figcaption b{display:block;color:var(--ink);font-variant-numeric:tabular-nums}
+.sem .ring{fill:none;stroke:var(--rule)}.sem .axis{stroke:var(--rule)}#tdot{fill:var(--sens)}.sem .hub{fill:var(--sens)}
+#phand{stroke:var(--sens);stroke-width:2.5;stroke-linecap:round}#farrow{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.gate{display:flex;gap:2px;height:10px;margin-top:7px}.gate i{display:block;height:100%}#gate-u{background:var(--mem)}.gate .keep{flex:1;background:var(--panel)}
+.spark{display:block;width:100%;height:26px;margin-top:5px}
+.grid16 i.ghost{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ink) 50%,transparent)}
+.jhead,.jrow2{display:grid;grid-template-columns:minmax(0,1fr) 5.6em minmax(0,1fr);gap:5px;align-items:center;font-size:12px}
+.jhead{color:var(--sub);text-align:center;margin-top:4px}.jrow2{padding:2px 0}.jrow2 .jn{text-align:center}
+.jrow2 .b{position:relative;height:12px;background:var(--panel)}.jrow2 .b i{position:absolute;top:0;bottom:0;background:var(--act)}
+.jrow2 .b::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;border-left:1px solid var(--sub)}
+.jrow2 .b.lit{outline:2px solid var(--act);outline-offset:1px}.jrow2 .b.chg{outline:2px solid var(--ink);outline-offset:1px}
+.fl{fill:none;stroke:var(--bg);stroke-width:2;stroke-dasharray:1 13;stroke-linecap:round;opacity:.9;animation:flowd var(--fd,.45s) linear infinite}
+.fl-loop{stroke:var(--ink);opacity:.55;stroke-width:2.5;stroke-dasharray:1 11}
+.paused .fl{animation-play-state:paused}@keyframes flowd{to{stroke-dashoffset:-14}}
+.box{position:relative;background:var(--bg);border:1px solid var(--rule);border-top:4px solid var(--c);padding:7px 8px 8px;z-index:1}
+.box.dim{opacity:.35}.box.lit{box-shadow:0 0 0 2px var(--c)}
+.box h3{display:flex;justify-content:space-between;gap:6px;align-items:baseline;color:var(--c)}
+.box h3 small{display:block;font-weight:400;font-stretch:100%;color:var(--sub);font-size:12px;letter-spacing:0;margin-top:2px}
+.box .mag{border:0;background:none;color:var(--sub);cursor:pointer;font-size:15px;min-width:28px;min-height:28px;padding:0}
+.box .mag:hover{color:var(--ink)}
+.strip{display:block;width:100%;height:12px;margin-top:5px;image-rendering:pixelated;cursor:crosshair}
+.cap{font-size:12px;color:var(--sub);margin-top:3px;line-height:1.25}
+.srow{display:grid;grid-template-columns:7.2em minmax(0,1fr);gap:6px;align-items:center;font-size:12px;line-height:1.1;padding:1px 0;cursor:default}
+.srow canvas{width:100%;height:11px;display:block}
+.srow.lit{background:color-mix(in srgb,var(--sens) 14%,transparent)}
+.jrow{display:grid;grid-template-columns:6.4em minmax(0,1fr) 3em;gap:6px;align-items:center;font-size:12px;padding:1px 0}
+.jrow .b{position:relative;height:10px;background:var(--panel)}.jrow .b i{position:absolute;top:0;bottom:0;background:var(--act)}
+.jrow .b::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;border-left:1px solid var(--sub)}
+.jrow.lit{background:color-mix(in srgb,var(--act) 16%,transparent)}
+.grid16{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:1px;margin-top:5px}
+.grid16 i{display:block;aspect-ratio:1.6;background:var(--panel)}
+.code{font-variant-numeric:tabular-nums;font-size:12px;letter-spacing:.06em;margin-top:4px}
+.gauge{display:flex;align-items:baseline;gap:8px;margin-top:6px}.gauge b{font-size:24px;font-stretch:112%;color:var(--c)}
+.lane{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 13em;gap:34px;margin-top:22px;margin-left:calc((2.05fr) * 0)}
+.imgrid{display:block;width:100%;height:64px;margin-top:5px;image-rendering:pixelated}
+.surv{display:block;width:100%;height:80px;margin-top:6px}
+.tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.35;padding:6px 8px;max-width:330px;display:none;font-variant-numeric:tabular-nums}
+.expand{position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 96%,transparent);z-index:5;display:none;padding:14px;overflow:auto}
+.expand.on{display:block}
+.expand header{border:0;padding:0 0 8px}
+.expand .close{border:1px solid var(--ink);background:var(--bg);color:var(--ink);min-height:40px;padding:0 12px;cursor:pointer}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.wgrid figure{margin:0}.wgrid canvas{width:100%;height:auto;image-rendering:pixelated;border:1px solid var(--rule);cursor:crosshair}
+.wgrid figcaption{font-size:13px;color:var(--sub)}
+.formula{font-variant-numeric:tabular-nums;background:var(--panel);padding:8px 10px;margin-top:8px;font-size:14px;min-height:3.2em}
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:16px;min-width:760px}
+.pipe .st{border:1px solid var(--rule);border-top:4px solid var(--c);padding:10px;position:relative;background:var(--bg)}
+.pipe .st h3{font-size:18px;color:var(--c)}.pipe .st p{font-size:14px;margin:6px 0}
+.pipe .st b.big{display:block;font-size:26px;font-stretch:112%}
+.pipe .st:not(:last-child)::after{content:"→";position:absolute;right:-12px;top:44%;font-size:20px;color:var(--sub);z-index:2}
+/* real session */
+.real{padding:12px 14px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;min-width:760px}
+.real canvas.fig{width:240px;height:240px;border:1px solid var(--rule);background:var(--canvas)}
+.real .chart{position:relative;height:200px}.real .chart svg{position:absolute;inset:0;width:100%;height:100%}
+.real svg text{font-size:12px;fill:var(--sub)}
+.real .ro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px;font-size:13px;color:var(--sub)}
+.real .ro b{display:block;color:var(--ink);font-size:18px;font-stretch:112%;font-variant-numeric:tabular-nums}
+.real .bar{display:flex;gap:8px;align-items:center;margin-top:8px}
+.real input[type=range]{flex:1;accent-color:var(--imag)}
+@media (max-width:1100px){main{grid-template-columns:minmax(280px,36%) minmax(0,1fr)}}
+@media (max-width:800px){
+ html,body{height:auto}.app{display:block;height:auto}
+ main{display:flex;flex-direction:column}.stage{order:2;display:block}.story{order:1;border-right:0;overflow:visible;padding-bottom:10px}
+ .play{height:auto}.view{height:58svh;min-height:320px}.lower{overflow-x:auto;overflow-y:visible}
+ .hint{display:none}
+ .feet{width:170px;font-size:11px;padding:4px 6px;gap:3px;top:50px}.feet .ft-s{display:none}
+ .events{max-height:none}
+ .view.feet-open .evcap{right:10px}
+ .hud{max-width:58%;gap:4px}.badge{font-size:12px;padding:4px 7px}.meters{font-size:12px;padding:4px 7px;gap:2px 6px}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}.watching{animation:none;box-shadow:0 0 0 3px var(--ink)}.fl{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>Inside TinyWorld</h1>
+  <p>A robot brain small enough to run on the robot's own chip. Play with the robot and watch the brain think, live.</p>
+</header>
+<main>
+  <section class="story" aria-label="The project, step by step">
+    <nav class="steps" id="toc" aria-label="Steps"></nav>
+
+    <article class="chap" data-ch="intro" data-title="Start" data-focus="">
+      <h2>A robot brain that fits on a chip</h2>
+      <p>SHARANG is a 46 cm two-legged robot. Its brain, TinyWorld, is a small <span class="ref r-mem" data-ref="stage:memory" data-gloss="wm" tabindex="0">world model</span> that runs on the robot's own microcontroller, with no laptop and no cloud. Fifty times a second it reads the <span class="ref r-sens" data-ref="stage:sensors" tabindex="0">sensors</span>, sets all ten <span class="ref r-act" data-ref="stage:actor" tabindex="0">motors</span>, and <span class="ref r-imag" data-ref="stage:imag" tabindex="0">imagines</span> the next half second to warn when a <span class="ref r-fall" data-ref="stage:fall" tabindex="0">fall</span> is coming.</p>
+      <div class="facts"><div><b>196 kB</b>the whole brain</div><div><b>1.45 ms</b>to think, every 20 ms</div><div><b>0 / 144</b>falls in simulated tests</div><div><b>40 s</b>standing on the real robot, run from its chip</div></div>
+      <p>The robot here is a physics copy of the real one, run by the exact numbers stored on its chip.</p>
+      <div class="try" data-watch="view"><span class="try-h">Try this</span><div class="try-b"><button data-act="skill:sit">Sit down</button><button data-act="skill:stand">Stand up</button></div>
+        <p class="watch">Watch: TinyWorld alone bends the knees and keeps the body upright, and the diagram under the robot shows its brain at work.</p></div>
+      <p class="src">Coloured words match the parts of the brain in the diagram: point at one to light it up and see what it means. Each step has one thing to try.</p>
+      <details class="eng"><summary>For engineers</summary>
+        <p>Every 20 ms TinyWorld reads 66 sensor numbers, updates a 128-number memory, picks a 16-part latent state and sends 10 joint commands; it also rolls its memory forward to forecast a fall.</p>
+        <p>The simulation is MuJoCo built from SHARANG's CAD parts, driven by TinyWorld's int8 weights (the ones flashed on its STM32N6) through a servo model fitted to the real robot's logs. Everything in the diagram is computed live from this robot.</p></details>
+    </article>
+
+    <article class="chap" data-ch="robot" data-title="Robot" data-focus="sensors">
+      <h2>The body it has to balance</h2>
+      <div class="photo"><img src="data/img/real_robot.jpg" alt="The real SHARANG robot standing on a table" width="110" height="286"><div>
+      <p>Ten motors, five per leg: <span class="ref r-act" data-ref="joint:0" tabindex="0">hip roll</span>, <span class="ref r-act" data-ref="joint:1" tabindex="0">hip pitch</span>, <span class="ref r-act" data-ref="joint:2" tabindex="0">knee</span>, <span class="ref r-act" data-ref="joint:3" tabindex="0">ankle pitch</span> and <span class="ref r-act" data-ref="joint:4" tabindex="0">ankle roll</span>. Point at a name to find it on the robot and in the diagram.</p></div></div>
+      <div class="facts"><div><b>46 cm</b>tall</div><div><b>≈2.05 kg</b>printed in PETG</div><div><b>≈US$311</b>of parts</div><div><b>STM32N6</b>the chip</div></div>
+      <p>The motors are slow and answer late, by up to 0.23 s. That is why the brain was trained against a model of exactly how slow they are. It never practised being pulled: it holds a 3 N rope (the weight of about 300 g) and topples at 4 N.</p>
+      <div class="try" data-watch="feet"><span class="try-h">Try this</span><div class="try-b"><button data-act="push:fwd">Push it forward</button><button data-act="rope:3">Pull with a 3 N rope</button><button data-act="rope:0">Let go</button></div>
+        <p class="watch">Watch: the weight moving between the feet in Feet and motors, and the caption under the robot that says what changed.</p></div>
+      <details class="eng"><summary>For engineers</summary>
+        <p>Ten ST3215 serial-bus servos report position, speed, load and temperature. Under load they show up to 228 ms of delay and about 6.5 rad/s² of acceleration, so the controller was trained against a model of them. E19 never trained with a rope: it holds about 3 N and topples at 4 N.</p>
+        <p>Feet and motors: weight on each foot and its pressure point from the contact forces; motor load = joint torque / 2.9 N·m servo maximum, the same unit the real servos report.</p></details>
+    </article>
+
+    <article class="chap" data-ch="loop" data-title="20 ms" data-focus="sensors">
+      <h2>Read, think, move: 50 times a second</h2>
+      <p>Every 20 ms the same loop runs: read the <span class="ref r-sens" data-ref="stage:sensors" tabindex="0">sensors</span>, let TinyWorld think, send new targets to the <span class="ref r-act" data-ref="stage:actor" tabindex="0">motors</span>, let the robot move, and read again. Thinking takes 1.45 ms. The whole loop, with the half-second forecast, uses 9.51 ms of the 20.</p>
+      <div class="timing"><div class="bar" aria-label="20 ms control tick: 9.51 ms used"><span style="width:7.3%;background:var(--mem)" title="world-model step 1.45 ms"></span><span style="width:40.3%;background:var(--imag)" title="imagined steps, servo bus and the rest of the tick"></span><span style="flex:1;background:var(--panel)" title="spare"></span></div>
+      <div class="lab"><span>1.45 ms thinking</span><span>9.51 ms used</span><span>20 ms tick</span></div></div>
+      <p>When it walks, a second small network on the same chip, the teacher, sets the motors while TinyWorld keeps forecasting. Step 7 says why.</p>
+      <div class="try" data-watch="flow"><span class="try-h">Try this</span><div class="try-b"><button data-act="skill:walk">Walk slowly</button><button data-act="skill:stand">Stand</button></div>
+        <p class="watch">Watch: it stands still for 3 s first, as the real robot does. Then the rows of the diagram follow the rhythm of the steps. Set Speed to ¼× to follow one step.</p></div>
+      <details class="eng"><summary>For engineers</summary>
+        <p>The loop: sensors → TinyWorld → 10 commands → a jerk-limited S-curve filter → the servos (delay, lag, speed and acceleration limits fitted to the robot's own logs) → physics → sensors again. Each command is a correction on a scripted gait: joint target = base pose + 0.3 × command.</p>
+        <p>On the STM32N6 at 600 MHz one world-model step takes 1.45 ms; the whole tick, with 5 imagined steps, took 9.51 ms of the 20 ms. The diagram smooths over about 0.4 s of robot time so the rhythm is readable. By default the colours show change: how far each number has moved from its own 1 s average, so a steady stance looks calm and a push stands out; switch to "value" to see the numbers themselves. Point at any value for the exact, unsmoothed number. The moving dots on the wires show direction only: the real pass through the network takes 1.45 ms.</p>
+        <p class="src">Timing: README and mcu/RESULTS_ON_CHIP.md.</p></details>
+    </article>
+
+    <article class="chap" data-ch="inside" data-title="Brain" data-focus="memory">
+      <h2>Inside the brain, in five parts</h2>
+      <ol class="parts">
+        <li><span class="ref r-sens" data-ref="stage:sensors" tabindex="0">Sensors</span>: what it feels. Which way is down, how fast it turns, every joint's angle and speed: 66 numbers.</li>
+        <li><span class="ref r-enc" data-ref="stage:encoder" tabindex="0">Encoder</span>: squeezes those into a 64-number summary.</li>
+        <li><span class="ref r-mem" data-ref="stage:memory" tabindex="0">Memory</span>: 128 numbers carried from tick to tick, so it knows what just happened, not only what is happening.</li>
+        <li><span class="ref r-lat" data-ref="stage:latent" tabindex="0">Latent state</span>: a short code for the situation now: 16 slots, each picking 1 of 8 options.</li>
+        <li><span class="ref r-act" data-ref="stage:actor" tabindex="0">Actor</span>: turns code and memory into the 10 motor targets. The <span class="ref r-fall" data-ref="stage:fall" tabindex="0">fall head</span> reads the same numbers and gives the chance of a fall.</li>
+      </ol>
+      <p>Why a memory? The motors answer up to 0.23 s late, so the brain has to remember what it asked for and what has happened since.</p>
+      <p>In the diagram the encoder, memory and latent state sit together as the <b>world model</b>: its picture of what is happening. The actor and the fall head form <b>policy and risk</b>: both read the same 320 numbers (latent 128 + memory 128 + summary 64).</p>
+      <div class="try" data-watch="flow"><span class="try-h">Try this</span><div class="try-b"><button data-act="mag:memory">Open the memory's weights</button></div>
+        <p class="watch">Watch: every square is one real int8 number on the chip. Point at a row to see the actual sum it computes.</p></div>
+      <details class="eng"><summary>For engineers</summary>
+        <p>The encoder is three 64-unit layers (symlog → Linear, RMSNorm, SiLU). The memory is a GRU split into 4 independent blocks of 32: each block keeps its own 32 numbers and reads shared summaries of the old memory, the old latent and the last command.</p>
+        <p>From the new memory and the summary, the posterior scores 8 classes in each of 16 groups and the chip keeps the most likely class: that is the latent state. The actor reads latent, memory and summary (320 numbers) through three layers of 64 and outputs the joint commands; a separate fall head reads the same 320 numbers.</p>
+        <p class="src">178,304 int8 weights and 4,396 scales in 21 layers: 195,888 bytes on the chip.</p></details>
+    </article>
+
+    <article class="chap" data-ch="imagine" data-title="Falls" data-focus="imag">
+      <h2>Seeing a fall coming</h2>
+      <p>TinyWorld has two alarms. The <span class="ref r-fall" data-ref="stage:fall" tabindex="0">fall head</span> answers at once: how likely is a fall in the next half second? <span class="ref r-imag" data-ref="stage:imag" tabindex="0">Imagination</span> looks ahead: the brain plays the next 25 ticks forward in its head, without sensors, and adds up the danger.</p>
+      <p>In our test a 6 N pull toppled the robot in 0.42 s. The fall head passed 50% 0.26 s before it went down, imagination 0.12 s before.</p>
+      <div class="try" data-watch="meters"><span class="try-h">Try this</span><div class="try-b"><button data-act="speed:0.25">Slow motion</button><button data-act="rope:6">Pull hard (6 N)</button><button data-act="reset">Reset</button></div>
+        <p class="watch">Watch: the red Fall head and pink Imagined risk bars climb before the robot goes down, and the imagination's curve in the diagram crosses its 50% line. Click a time in the event list afterwards to replay the moment.</p></div>
+      <p class="honest">Honest result: in simulation the direct alarm ranked falls better than imagination, and acting on either alarm was no better than a simple tilt rule.</p>
+      <details class="eng"><summary>For engineers</summary>
+        <p>To forecast, TinyWorld runs its memory forward 25 steps (0.5 s) without sensors, holding the last command. A prior guesses each latent from memory alone and a continue head gives the chance of no fall at each step: imagined risk = 1 − the product. The chip runs 5 imagined steps per tick, so a new forecast arrives every 0.1 s; so does this page.</p>
+        <p>Fall ranking in simulation: fall head ROC-AUC 0.989–0.992, imagined rollouts 0.902–0.942.</p>
+        <p class="src">AUC: A7a/A7b fall_pred_*.txt; intervention result: report §6.1.</p></details>
+    </article>
+
+    <article class="chap" data-ch="learn" data-title="Learn" data-focus="">
+      <h2>How it learned</h2>
+      <ol class="parts">
+        <li>A teacher network learned by trial and error in simulation, against a model of the real motors.</li>
+        <li>TinyWorld learned from the teacher: control first, prediction second.</li>
+        <li>It was shrunk to 8-bit whole numbers and written out as C code.</li>
+        <li>It was tested on a chip in the loop, then on the real robot.</li>
+      </ol>
+      <p>Why control first? Learning to balance before learning to predict gave 0 falls in 144 simulated tests, against 20 and 65 when everything was learned at once.</p>
+      <details class="eng"><summary>For engineers</summary>
+        <p>A teacher learned corrections on a scripted gait with reinforcement learning in MuJoCo, against the fitted servo model. TinyWorld then learned from the teacher <em>control first</em>: imitation, then world-model heads on a frozen state, then a gated fine-tune.</p>
+        <p>The student was compiled to per-row int8 C, checked against PyTorch, run in hardware-in-the-loop, and finally put on the robot.</p>
+        <p class="src">README, report §3.3-3.4 and §5.1-5.2.</p></details>
+    </article>
+
+    <article class="chap" data-ch="real" data-title="Real robot" data-focus="">
+      <h2>On the real robot, and what is not done yet</h2>
+      <p>On 19 November 2026 TinyWorld, running on the robot's own chip, stood the real robot for 40 s, sat down, held the sit for 7.9 s and stood back up in 1.2 s. Under the robot is the chip's own log of that run.</p>
+      <div class="try" data-watch="real"><span class="try-h">Try this</span><div class="try-b"><button data-act="realplay">Play the log</button></div>
+        <p class="watch">Watch: the side view moves with the angles the servos reported; the two alarms jump during the lurch into the sit, then settle.</p></div>
+      <h3>Not done yet</h3>
+      <p>TinyWorld has not yet walked the real robot from the chip. Real walks ran from a laptop with a steadying hand (15 of 36 twenty-second trials completed). On the chip, as here, a teacher network walks and TinyWorld forecasts. Its fall alarm has not yet been checked on real falls.</p>
+      <div class="try" data-watch="view"><span class="try-h">Try this</span><div class="try-b"><button data-act="tinywalk" aria-pressed="false">Let TinyWorld walk</button><button data-act="reset">Reset</button></div>
+        <p class="watch">In simulation, under the real motor limits, it falls in most walks.</p></div>
+      <details class="eng"><summary>For engineers</summary>
+        <p>19 Nov: E19 in SHARANG OS on the STM32N6 stood 40.1 s, sat, settled after a lurch to 16.7° and held 7.9 s, then stood up in 1.2 s. The day before, E18 stood the robot for 42.1 s and 9.0 s at a mean tilt of 2.95°. With the robot held and limp, a hand tilt pushed the chip's risk past 0.5 at 13.7°, 0.44 s before the 20° stop.</p>
+        <p class="src">firmware/sharaang_os/docs/logs/live_stand_e19_20261119_015317.csv; report §5.4, §6.1, §6.8; README “Status, stated plainly”.</p></details>
+    </article>
+
+    <div class="nav"><button id="prev">‹ Previous</button><button id="next">Next ›</button></div>
+    <p class="src">Code, models and data: <a href="https://github.com/siddharthbejadi/TinyWorld_World-Model_on_MCU">TinyWorld_World-Model_on_MCU</a>. Simulation: MuJoCo 4.0.1 (WebAssembly); its control loop matches the training environment tick for tick.</p>
+  </section>
+
+  <section class="stage" aria-label="Live robot and model">
+    <div class="play">
+      <div class="view" id="view">
+        <canvas id="c3d" aria-label="SHARANG robot in a live physics simulation"></canvas>
+        <div class="hud">
+          <div class="badge" id="badge">Loading…</div>
+          <div class="meters" id="meters">
+            <span>Tilt</span><span class="meter"><i id="m-tilt" style="background:var(--sens)"></i></span><span class="num" id="v-tilt">–</span>
+            <span>Fall head</span><span class="meter"><i id="m-fall" style="background:var(--fall)"></i></span><span class="num" id="v-fall">–</span>
+            <span>Imagined risk</span><span class="meter"><i id="m-imag" style="background:var(--imag)"></i></span><span class="num" id="v-imag">–</span>
+          </div>
+        </div>
+        <button class="feet-t" id="feet-t" aria-expanded="true" aria-controls="feet">Feet and motors</button>
+        <div class="feet" id="feet" aria-label="Feet and motors, live">
+          <div class="loads"><span>Weight</span><span class="wbar" style="grid-column:2/4"><i id="w-l" style="background:var(--mem)"></i><i id="w-r" style="background:var(--enc)"></i></span></div>
+          <div class="ft-s" id="v-w">left – · right –</div>
+          <svg id="soles" viewBox="0 0 200 78" role="img" aria-label="Pressure point under each sole, seen from above, toes up">
+            <text x="45" y="9" text-anchor="middle" font-size="9" fill="currentColor">left foot</text><text x="155" y="9" text-anchor="middle" font-size="9" fill="currentColor">right foot</text>
+            <rect x="29" y="12" width="32" height="64" rx="5" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="139" y="12" width="32" height="64" rx="5" fill="none" stroke="currentColor" stroke-opacity=".45"/>
+            <line x1="29" y1="44" x2="61" y2="44" stroke="currentColor" stroke-opacity=".15"/><line x1="139" y1="44" x2="171" y2="44" stroke="currentColor" stroke-opacity=".15"/>
+            <text x="100" y="20" text-anchor="middle" font-size="8" fill="currentColor" fill-opacity=".6">toe</text><text x="100" y="74" text-anchor="middle" font-size="8" fill="currentColor" fill-opacity=".6">heel</text>
+            <circle id="cop-l" cx="45" cy="44" r="0" fill="var(--mem)"/><circle id="cop-r" cx="155" cy="44" r="0" fill="var(--enc)"/>
+          </svg>
+          <div class="loads" id="loads"><span class="h">motor load</span><span class="h">left</span><span class="h">right</span></div>
+          <div class="ft-s">% of max torque · red line = 60% limit</div>
+          <div class="ft-s" id="v-lift">step height –</div>
+        </div>
+        <div class="hint" id="hint">Drag the body to pull · drag the floor to turn · scroll to zoom</div>
+        <div class="evcap" id="evcap" aria-live="polite"></div>
+        <div class="ropelab" id="ropelab"></div>
+        <div class="loading" id="loading">Loading the physics engine and the robot…</div>
+      </div>
+      <div class="ctl" id="ctl">
+        <div class="grp" role="group" aria-label="Skill"><span>Skill</span>
+          <button data-skill="stand" aria-pressed="true">Stand</button><button data-skill="sit" aria-pressed="false">Sit</button><button data-skill="walk" aria-pressed="false">Walk</button><button data-skill="one_leg_left" aria-pressed="false">Left leg</button><button data-skill="one_leg_right" aria-pressed="false">Right leg</button></div>
+        <div class="grp" role="group" aria-label="Push"><span>Push</span>
+          <button data-push="fwd" aria-label="Push forward">↑</button><button data-push="back" aria-label="Push backward">↓</button><button data-push="left" aria-label="Push left">←</button><button data-push="right" aria-label="Push right">→</button></div>
+        <div class="grp"><label>Rope <input id="rope" type="range" min="0" max="8" step="0.5" value="0" aria-label="Rope tension in newtons"><span class="num" id="ropev">0 N</span></label></div>
+        <div class="grp"><label>Walk <select id="walkstyle" aria-label="Walking model" title="Which network walks. The two newer walks were trained in simulation and are not on the robot yet."><option value="teacher_v41s|4">Robot's walk (V41S), 4 s steps</option><option value="teacher_v47b_u25|4">Low steps, 4 s (simulation)</option><option value="teacher_v50b_u150|1.2">Quick steps, 1.2 s (simulation)</option></select></label></div>
+        <div class="grp"><label>Speed <select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option></select></label><button id="reset">Reset</button><button id="pause" aria-pressed="false">Pause</button></div>
+      </div>
+    </div>
+    <div class="lower" id="lower">
+      <div class="evbar" id="evbar">
+        <ol class="events" id="events" aria-label="What just happened"><li class="ev0">What just happened: push, pull or change the skill and each event is explained here, with the rows it touched lit in the diagram. Click a time to replay that moment.</li></ol>
+        <div class="insp" id="insp" hidden><b id="insp-t"></b><input type="range" id="insp-r" min="0" max="0" value="0" aria-label="Moment in the replay"><span id="insp-v"></span><button id="insp-x">Back to live</button></div>
+      </div>
+      <div class="panel on" id="p-flow"></div>
+      <div class="panel" id="p-learn">
+        <div class="pipe">
+          <div class="st" style="--c:var(--act)"><h3>1 Teach</h3><p>Residual reinforcement learning on a scripted gait, MuJoCo MJX, servo model fitted to real logs.</p><b class="big">6–44×</b><p>calmer standing than the first policy, on the real robot</p></div>
+          <div class="st" style="--c:var(--mem)"><h3>2 Distil</h3><p>Control first: imitation → world-model heads on a frozen state → gated fine-tune.</p><b class="big">0 / 144</b><p>simulated falls, against 20 and 65 for joint training</p></div>
+          <div class="st" style="--c:var(--enc)"><h3>3 Compile</h3><p>Per-row int8 C (<code>wm_step.c</code>), checked against PyTorch.</p><b class="big">195,888 B</b><p>3.4×10⁻⁶ (fp32) and 2.4×10⁻⁴ (int8×int16) max error</p></div>
+          <div class="st" style="--c:var(--fall)"><h3>4 Test</h3><p>Hardware-in-the-loop on an STM32G474, then the real robot on its STM32N6.</p><b class="big">7,200</b><p>HIL steps with 0 falls; real stands, sit and stand-up from the chip</p></div>
+        </div>
+      </div>
+      <div class="panel" id="p-real"></div>
+    </div>
+  </section>
+</main>
+</div>
+<div class="tip" id="tip"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/model.js"></script>
+<script src="js/sim/robot.js"></script>
+<script src="js/view3d.js"></script>
+<script src="js/flow.js"></script>
+<script src="js/real.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

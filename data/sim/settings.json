@@ -1,0 +1,16 @@
+{
+ "SIT_KNEE": 1.145,
+ "KNEE_MAX_DEG": 70,
+ "SERVO_ACC": 6.5,
+ "TORQUE_CAP": 0.6,
+ "DT_PHYS": 0.004,
+ "N_SUB": 5,
+ "Q_DEF_KNEE": 0.4,
+ "STEP_T_WALK": 4.0,
+ "WALK_STAND_S": 3.0,
+ "WALK_PHASE0": 0.05,
+ "WALK_END_STAND_S": 2.0,
+ "LIFT_MM": 15,
+ "WALK_READY_S": 1.5,
+ "source": "legs_v2/hardware/walk/e19_pipeline.sh (E19 training/gate settings), evaluation mode; walk start = leggy_os supervisor.c (stand 3 s, gait clock 0.05); STEP_T_WALK 4.0 = slowest step time V41S trained on (3.0-4.0; 2.5 was clipped to 3.0); LIFT_MM 15 = scripted swing height of the walk (V41S trained with 52 mm, which the 70 deg knee cannot reach; user asked 15 mm, 2026-12-01); WALK_READY_S 1.5 = 'get ready' before the first step (user 2026-12-02, video: crouch first, then step): scripted walking crouch with the clock moved from mid double support to the start phase, feet down; tested 0/19 falls (v47b u25)"
+}
